@@ -35,7 +35,7 @@
 5. Click **Deploy**.
 6. Create the admin user. Do this once, and again whenever you change `ADMIN_PASSWORD`. Open a terminal on the `app` container and run:
    ```sh
-   php artisan db:seed --force
+   cd /var/www/html && php artisan db:seed --force   # the terminal opens in /, not the app folder
    ```
 7. Log in at `https://placement.ugosullivan.com/admin`, then set up two-factor authentication from your profile.
 
