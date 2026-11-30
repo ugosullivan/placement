@@ -7,7 +7,7 @@
 - Three containers run:
   - `app`: nginx + php-fpm on port 8080. On start it runs migrations and caches config, routes and views (`AUTORUN_ENABLED`).
   - `scheduler`: `php artisan schedule:work`. Nothing is scheduled yet, but it is ready for jobs.
-  - `db`: MySQL 8.4, stored in the `mysqldb` volume.
+  - `db`: MySQL 8.4, stored in the `mysqldb` volume. On every start, `services/mysql/ensure-user.sh` creates or updates the app user and database from `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`.
 - Uploaded files and logs are stored in the `storage` volume.
 - `.env` is never committed. In Dokploy, the **Environment** tab becomes that file.
 
@@ -26,10 +26,10 @@
    APP_DEBUG=false
    APP_URL=https://placement.ugosullivan.com
    APP_KEY=base64:...        # generate locally: scripts/env.sh artisan key:generate --show
-   DB_PASSWORD=<strong random>
+   DB_PASSWORD=<openssl rand -hex 24>   # letters, digits, _ . - only
    ADMIN_EMAIL=<you>
    ADMIN_PASSWORD=<strong random>
-   HUB_API_TOKEN=<openssl rand -hex 32>   # put the same value in the hub's .env
+   HUB_API_TOKEN=<openssl rand -hex 32>   # the hub uses the same value (Settings → Sites)
    ```
 4. In the **Domains** tab, add your domain with service `app`, port `8080` and HTTPS on. Point the domain's DNS A record at the server.
 5. Click **Deploy**.
@@ -45,6 +45,7 @@ Push to `main`, then click **Deploy**. You can turn on **Autodeploy** so every p
 
 ## Gotchas
 
-- If you change `DB_PASSWORD` after the first deploy, MySQL will not pick it up, because the user already exists in the volume. Keep the password, or change it inside MySQL as well.
+- Fill in the **Environment** tab before the first deploy. If `DB_DATABASE`, `DB_USERNAME` or `DB_PASSWORD` is empty, the deploy stops with a "Set DB_... in the environment" error and nothing gets half-created.
+- You can change `DB_PASSWORD` later. The next deploy updates the MySQL user to match, so "Access denied for user" after a deploy is no longer expected. If it does happen, check the `db` container logs for `ensure-user:` lines.
 - Don't delete the `mysqldb` volume. It holds all your data.
 - Back up the database from Dokploy's **Volume Backups**, or run `mysqldump` from the `db` container.
