@@ -43,7 +43,8 @@ class HubApiTest extends TestCase
             ->assertJsonPath('data.stats.0.description', '1 applied · 1 interview')
             ->assertJsonPath('data.stats.1.value', 1)
             ->assertJsonPath('data.stats.2.value', 1)
-            ->assertJsonCount(2, 'data.agenda')
+            // Acme's deadline, Globex's follow-up, and Acme's follow-up set automatically on applying.
+            ->assertJsonCount(3, 'data.agenda')
             ->assertJsonPath('data.agenda.0.badge', 'Follow up')
             ->assertJsonPath('meta.site', 'placement');
     }

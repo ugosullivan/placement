@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Resources\HourLogs\Widgets\PlacementProgress;
+use App\Filament\Resources\JobListings\Widgets\ListingOverview;
 use App\Filament\Resources\Placements\Widgets\PlacementOverview;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
@@ -40,8 +42,11 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->widgets([
+                PlacementProgress::class,
+                ListingOverview::class,
                 PlacementOverview::class,
             ])
+            ->navigationGroups(['Find', 'Apply', 'On placement'])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

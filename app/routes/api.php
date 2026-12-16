@@ -11,4 +11,5 @@ Route::prefix('hub')
     ->group(function () {
         Route::get('/summary', 'summary');
         Route::get('/placements', 'placements');
+        Route::get('/listings', 'listings');
     });
