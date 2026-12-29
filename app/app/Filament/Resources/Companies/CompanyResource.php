@@ -17,7 +17,6 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -28,9 +27,8 @@ use Illuminate\Database\Eloquent\Collection;
 use UnitEnum;
 
 /**
- * Firms to watch. Companies House fills this weekly with local accounting
- * firms for speculative applications. Tick "Target" on a firm and its job
- * board is found and fetched every night.
+ * Firms to write to even when they have not advertised a role. Added by hand;
+ * "Target" marks the ones you want most, and the status tracks contact.
  */
 class CompanyResource extends Resource
 {
@@ -53,9 +51,7 @@ class CompanyResource extends Resource
                 TextInput::make('website')->url()->maxLength(255),
                 TextInput::make('locality')->label('Town')->maxLength(255),
                 TextInput::make('postcode')->maxLength(12),
-                Toggle::make('is_target')->label('Target firm')->helperText('Its Greenhouse, Lever or Ashby board is found and fetched every night.')->columnSpanFull(),
-                Select::make('ats')->label('Job board')->options(Company::ATS)->helperText('Leave empty to detect it.'),
-                TextInput::make('ats_slug')->label('Board slug')->helperText('e.g. "monzo" in boards.greenhouse.io/monzo'),
+                Toggle::make('is_target')->label('Target firm')->columnSpanFull(),
                 Select::make('status')->options(Company::STATUSES)->default('new'),
                 Textarea::make('notes')->rows(3)->columnSpanFull(),
             ]);
@@ -68,12 +64,7 @@ class CompanyResource extends Resource
                 TextColumn::make('name')->searchable()->sortable()->url(fn (Company $record) => $record->website)->openUrlInNewTab(),
                 TextColumn::make('locality')->label('Town')->searchable()->sortable(),
                 ToggleColumn::make('is_target')->label('Target'),
-                TextColumn::make('ats')->label('Board')->badge()->color('gray')
-                    ->description(fn (Company $record) => $record->ats_error)
-                    ->formatStateUsing(fn (?string $state, Company $record) => $state ? Company::ATS[$state].' · '.$record->ats_slug : null),
-                IconColumn::make('is_sponsor')->label('Sponsor')->boolean()->toggleable(),
                 SelectColumn::make('status')->options(Company::STATUSES)->selectablePlaceholder(false),
-                TextColumn::make('source')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('postcode')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('name')
@@ -82,7 +73,6 @@ class CompanyResource extends Resource
                 SelectFilter::make('status')->options(Company::STATUSES)->multiple(),
                 SelectFilter::make('locality')->label('Town')
                     ->options(fn () => Company::query()->whereNotNull('locality')->distinct()->orderBy('locality')->pluck('locality', 'locality')->all()),
-                TernaryFilter::make('is_sponsor')->label('Licensed sponsor'),
             ])
             ->recordActions([EditAction::make(), DeleteAction::make()])
             ->toolbarActions([
@@ -93,7 +83,7 @@ class CompanyResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->emptyStateDescription('Filled weekly from Companies House once COMPANIES_HOUSE_API_KEY is set, or add firms by hand.');
+            ->emptyStateDescription('Add firms you would like to work for, even if they are not advertising, and track who you have contacted.');
     }
 
     public static function getPages(): array

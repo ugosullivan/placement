@@ -12,7 +12,6 @@ use App\Models\Placement;
 use App\Services\Compliance\ComplianceScheduler;
 use App\Services\Cv\CvTextImporter;
 use App\Services\Cv\Keywords;
-use App\Services\Jobs\ListingImporter;
 use App\Support\HubSummary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -26,27 +25,6 @@ class LifecycleFixesTest extends TestCase
     private function offer(array $attributes = []): Placement
     {
         return Placement::create(['company' => 'Acme', 'role' => 'Intern', 'status' => PlacementStatus::Offer] + $attributes);
-    }
-
-    public function test_a_duplicate_with_the_full_advert_shortlists_the_original(): void
-    {
-        config(['placement.auto_shortlist_score' => 90]);
-        $importer = app(ListingImporter::class);
-        $base = ['title' => 'Audit Placement Student', 'company' => 'Deloitte', 'location' => 'London', 'url' => 'https://x.test/1'];
-
-        $importer->store('adzuna', $base + ['external_id' => '1', 'description' => 'Audit placement in London...']);
-        $original = JobListing::first();
-        $this->assertNull($original->placement);
-
-        $importer->store('reed', $base + [
-            'external_id' => '9',
-            'url' => 'https://x.test/9',
-            'description' => 'A 12-month industrial placement starting June 2027. Full-time, 37.5 hours per week. MSc students welcome.',
-        ]);
-
-        $original->refresh();
-        $this->assertSame(ListingStatus::Shortlisted, $original->status);
-        $this->assertNotNull($original->placement);
     }
 
     public function test_an_offer_clears_the_follow_up(): void

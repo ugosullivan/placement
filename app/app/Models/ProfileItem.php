@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ProfileSection;
+use App\Services\Jobs\ListingGrader;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -19,6 +20,16 @@ class ProfileItem extends Model
             'section' => ProfileSection::class,
             'bullets' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Open roles are graded against the CV, so a CV change grades them again:
+        // once, after the response, however many entries changed (same name).
+        $regrade = fn () => defer(fn () => app(ListingGrader::class)->regradeOpen(), 'regrade-roles');
+
+        static::saved($regrade);
+        static::deleted($regrade);
     }
 
     /** @return list<string> */

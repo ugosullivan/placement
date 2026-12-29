@@ -14,6 +14,7 @@ final readonly class ScoreResult
         public ?string $startText,
         public ?string $durationText,
         public ?string $visaText,
+        public bool $notFinance = false,
     ) {}
 
     /** The fields this sets on a JobListing. */

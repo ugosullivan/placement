@@ -5,14 +5,19 @@ namespace App\Models;
 use App\Enums\BuFlag;
 use App\Enums\ListingStatus;
 use App\Enums\PlacementStatus;
+use App\Models\Concerns\HasOwnCv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
-/** A role found by the nightly fetch, scored against the BU rules. */
+/** A role added by hand, graded against the BU rules and the CV (see ListingGrader). */
 class JobListing extends Model
 {
+    use HasOwnCv;
+
     protected $guarded = ['id'];
 
     protected $attributes = [
@@ -26,6 +31,8 @@ class JobListing extends Model
             'status' => ListingStatus::class,
             'bu_flag' => BuFlag::class,
             'reasons' => 'array',
+            'cv_matched' => 'array',
+            'cv_missing' => 'array',
             'is_sponsor' => 'boolean',
             'posted_on' => 'date',
             'closing_on' => 'date',
@@ -34,6 +41,15 @@ class JobListing extends Model
             'shortlisted_at' => 'datetime',
             'closed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $listing): void {
+            $listing->source ??= 'manual';
+            $listing->external_id ??= (string) Str::uuid();
+            $listing->first_seen_at ??= now();
+        });
     }
 
     public function duplicateOf(): BelongsTo
@@ -46,10 +62,11 @@ class JobListing extends Model
         return $this->hasOne(Placement::class);
     }
 
-    /** Open, not a duplicate: what the role list shows by default. */
+    /** Not decided on and not past its closing date: what the role list shows by default. */
     public function scopeOpen(Builder $query): void
     {
-        $query->whereIn('status', ListingStatus::open())->whereNull('duplicate_of_id');
+        $query->whereIn('status', ListingStatus::open())->whereNull('duplicate_of_id')
+            ->where(fn (Builder $query) => $query->whereNull('closing_on')->orWhere('closing_on', '>=', today()));
     }
 
     public function scopeGoodFit(Builder $query): void
@@ -74,6 +91,7 @@ class JobListing extends Model
             'deadline_on' => $this->closing_on,
             'description' => $this->description,
             'notes' => $this->summaryNote(),
+            ...$this->ownCvCopy(),
         ]);
 
         // Shortlisting again after a rejection or withdrawal starts it over.
@@ -89,12 +107,28 @@ class JobListing extends Model
         return $placement;
     }
 
-    /** Short text for the placement's notes: score, BU flag and the reasons. */
+    /** The placement gets its own copy of the uploaded CV, so either can be deleted alone. */
+    private function ownCvCopy(): array
+    {
+        if (! $this->hasOwnCv()) {
+            return [];
+        }
+
+        $copy = self::OWN_CV_FOLDER.'/'.Str::ulid().'.'.pathinfo($this->cv_file, PATHINFO_EXTENSION);
+
+        return Storage::disk('local')->copy($this->cv_file, $copy)
+            ? ['cv_file' => $copy, 'cv_file_name' => $this->cv_file_name]
+            : [];
+    }
+
+    /** Short text for the placement's notes: score, BU flag, CV match and the reasons. */
     public function summaryNote(): string
     {
         $lines = collect($this->reasons ?? [])
             ->map(fn (array $r) => sprintf('%s %s', $r['points'] > 0 ? '+'.$r['points'] : ($r['points'] < 0 ? (string) $r['points'] : '·'), $r['text']));
 
-        return "Fit score {$this->score} · BU: {$this->bu_flag->getLabel()} · from {$this->source}\n".$lines->implode("\n");
+        $match = $this->cv_match === null ? '' : " · CV match {$this->cv_match}%";
+
+        return "Fit score {$this->score} · BU: {$this->bu_flag->getLabel()}{$match}\n".$lines->implode("\n");
     }
 }

@@ -6,7 +6,6 @@ use App\Enums\PlacementStatus;
 use App\Enums\TaskKind;
 use App\Filament\Resources\ComplianceTasks\ComplianceTaskResource;
 use App\Filament\Resources\HourLogs\HourLogResource;
-use App\Filament\Resources\JobListings\JobListingResource;
 use App\Filament\Resources\Placements\PlacementResource;
 use App\Models\ComplianceTask;
 use App\Models\HourLog;
@@ -24,19 +23,17 @@ final class HubSummary
     /** @return list<array{label: string, value: int|string, description: string, color: string}> */
     public static function stats(): array
     {
-        $good = (int) config('placement.good_fit_score');
-
-        $newToday = JobListing::query()->open()->goodFit()->where('first_seen_at', '>=', now()->subDay())->count();
-        $open = JobListing::query()->open()->goodFit()->count();
-        $shortlisted = JobListing::query()->where('shortlisted_at', '>=', now()->subDays(7))->count();
+        $minimum = (int) config('placement.good_fit_score');
+        $open = JobListing::query()->open()->count();
+        $good = JobListing::query()->open()->goodFit()->count();
 
         $stats = [
             ...Placement::stats(),
             [
-                'label' => 'New roles',
-                'value' => $newToday,
-                'description' => "{$open} open with score {$good}+ · {$shortlisted} auto-shortlisted this week",
-                'color' => $newToday > 0 ? 'success' : 'gray',
+                'label' => 'Roles to review',
+                'value' => $open,
+                'description' => "{$good} with score {$minimum}+",
+                'color' => $good > 0 ? 'success' : 'gray',
             ],
         ];
 
@@ -93,34 +90,6 @@ final class HubSummary
     {
         $now ??= now();
         $alerts = [];
-
-        // Morning digest of new good-fit roles (one alert per day).
-        $new = JobListing::query()->open()->goodFit()->where('first_seen_at', '>=', $now->copy()->subDay())->orderByDesc('score')->get();
-
-        if ($new->isNotEmpty()) {
-            $best = $new->first();
-            $alerts[] = self::alert(
-                'digest:'.$now->toDateString(),
-                $new->count().' new placement '.($new->count() === 1 ? 'role' : 'roles'),
-                "Best: {$best->title}".($best->company ? " at {$best->company}" : '')." (score {$best->score})",
-                3,
-                JobListingResource::getUrl(),
-                ['mag'],
-            );
-        }
-
-        // Auto-shortlisted: a CV is ready and it is waiting to be sent.
-        JobListing::query()->with('placement')->where('shortlisted_at', '>=', $now->copy()->subDays(2))->get()
-            ->each(function (JobListing $listing) use (&$alerts): void {
-                $alerts[] = self::alert(
-                    "shortlisted:{$listing->id}",
-                    'Shortlisted: '.($listing->company ?: $listing->title),
-                    $listing->title.($listing->placement?->cv_path ? ' · tailored CV ready' : '').($listing->closing_on ? ' · closes '.$listing->closing_on->format('j M') : ''),
-                    4,
-                    PlacementResource::getUrl(),
-                    ['star'],
-                );
-            });
 
         // Deadlines in the next 3 days for roles not yet applied for.
         Placement::query()->where('status', PlacementStatus::Saved)

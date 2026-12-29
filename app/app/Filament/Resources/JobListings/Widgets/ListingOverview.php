@@ -18,17 +18,17 @@ class ListingOverview extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $new = JobListing::query()->open()->goodFit()->where('first_seen_at', '>=', now()->subDay())->count();
+        $open = JobListing::query()->open()->count();
+        $good = JobListing::query()->open()->goodFit()->count();
         $likely = JobListing::query()->open()->where('bu_flag', BuFlag::Likely)->count();
         $closing = JobListing::query()->open()->goodFit()->whereBetween('closing_on', [today(), today()->addDays(7)])->count();
         $shortlisted = JobListing::query()->where('status', ListingStatus::Shortlisted)->count();
-        $last = JobListing::query()->max('last_seen_at');
 
         return [
-            Stat::make('New good fits', $new)->description('Found in the last 24 hours')->color($new ? 'success' : 'gray'),
+            Stat::make('Roles to review', $open)->description("{$good} good fits")->color($good ? 'success' : 'gray'),
             Stat::make('Likely OK for BU', $likely)->description('Open roles')->color('info'),
             Stat::make('Closing soon', $closing)->description('Good fits closing in 7 days')->color($closing ? 'danger' : 'gray'),
-            Stat::make('Shortlisted', $shortlisted)->description($last ? 'Last fetch '.\Illuminate\Support\Carbon::parse($last)->diffForHumans() : 'Not fetched yet'),
+            Stat::make('Shortlisted', $shortlisted)->description('Moved to Placements'),
         ];
     }
 }

@@ -19,7 +19,7 @@ class AdminPagesTest extends TestCase
     {
         JobListing::create(['source' => 'reed', 'external_id' => '1', 'title' => 'Finance Placement', 'company' => 'Acme', 'score' => 80, 'bu_flag' => 'likely',
             'reasons' => [['points' => 15, 'text' => 'Finance role']], 'first_seen_at' => now(), 'last_seen_at' => now()]);
-        Company::create(['name' => 'Smith & Co', 'locality' => 'Poole', 'is_target' => true, 'ats' => 'lever', 'ats_slug' => 'smith']);
+        Company::create(['name' => 'Smith & Co', 'locality' => 'Poole', 'is_target' => true]);
         Placement::create(['company' => 'Acme', 'role' => 'Intern', 'status' => PlacementStatus::Offer, 'start_on' => today()->subWeeks(2)]);
         ProfileItem::create(['section' => 'skill', 'title' => 'Technical', 'bullets' => ['Excel']]);
 
