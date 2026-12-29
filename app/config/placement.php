@@ -1,55 +1,11 @@
 <?php
 
-// Role finder, CV builder and BU compliance settings.
+// Role grading, CV builder and BU compliance settings.
 // Secrets come from the root .env; everything else has a sensible default.
 
 return [
 
-    // ── Sources ────────────────────────────────────────────────────────────
-    'reed' => [
-        'key' => env('REED_API_KEY'),
-        // Full advert text is fetched for new Reed jobs (the search only gives a snippet).
-        'details_per_run' => (int) env('REED_DETAILS_PER_RUN', 150),
-    ],
-
-    'adzuna' => [
-        'app_id' => env('ADZUNA_APP_ID'),
-        'app_key' => env('ADZUNA_APP_KEY'),
-        'pages' => 2,
-    ],
-
-    'companies_house' => [
-        'key' => env('COMPANIES_HOUSE_API_KEY'),
-        // Accounting, bookkeeping, auditing and tax consultancy; financial management.
-        'sic_codes' => ['69201', '69202', '69203', '70221'],
-        'locations' => ['Bournemouth', 'Poole', 'Christchurch', 'Southampton', 'Winchester', 'Portsmouth', 'London'],
-        'per_location' => 100,
-    ],
-
-    // Search phrases sent to Reed and Adzuna every night.
-    'searches' => [
-        'finance placement',
-        'accounting placement',
-        'finance industrial placement',
-        'economics placement',
-        'finance internship 12 month',
-        'accounts assistant placement',
-        'audit placement',
-        'year in industry finance',
-        'placement year finance',
-        'finance analyst internship',
-        'economic analyst internship',
-        'tax placement',
-    ],
-
-    // Days without being seen in a feed before a role counts as closed.
-    'stale_after_days' => 7,
-
-    // Roles at or above this score (and not flagged "unlikely") are moved to
-    // Placements on their own, with a tailored CV. 0 switches it off.
-    'auto_shortlist_score' => (int) env('PLACEMENT_AUTO_SHORTLIST_SCORE', 75),
-
-    // A role at or above this score counts as a good fit in stats and alerts.
+    // A role at or above this score counts as a good fit in the stats.
     'good_fit_score' => 60,
 
     // ── BU rules ───────────────────────────────────────────────────────────

@@ -20,6 +20,21 @@ services:
     volumes: !override
       - ./app:/var/www/html
 
+  # Throwaway MySQL for the tests: kept in memory, started by "env test" only.
+  db-test:
+    image: mysql:8.4
+    profiles: [test]
+    environment:
+      MYSQL_ROOT_PASSWORD: test
+      MYSQL_DATABASE: placement_test
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ptest", "--silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
   db:
     volumes: !override
       - ./volumes/state/mysql:/var/lib/mysql

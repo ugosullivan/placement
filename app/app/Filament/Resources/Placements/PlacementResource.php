@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Placements;
 
 use App\Enums\PlacementStatus;
+use App\Filament\Resources\OwnCvUpload;
 use App\Filament\Resources\Placements\Pages\ManagePlacements;
 use App\Models\Placement;
 use App\Services\Cv\CvBuilder;
@@ -60,12 +61,14 @@ class PlacementResource extends Resource
                 DatePicker::make('deadline_on')->label('Deadline'),
                 DatePicker::make('follow_up_on')->label('Follow up on')->helperText('Left empty, it is set '.Placement::FOLLOW_UP_DAYS.' days after applying.'),
                 Textarea::make('notes')->rows(4)->columnSpanFull(),
-                Section::make('Job advert')
-                    ->description('The CV is tailored to this text. Filled in for roles moved from Roles found; paste it for roles you add by hand.')
+                Section::make('Job advert and CV')
+                    ->description('Paste the job description to keep it here. The keyword report compares your CV with it.')
                     ->collapsible()
-                    ->collapsed()
                     ->columnSpanFull()
-                    ->schema([Textarea::make('description')->hiddenLabel()->rows(10)]),
+                    ->schema([
+                        Textarea::make('description')->label('Job advert')->maxLength(60000)->rows(10),
+                        OwnCvUpload::make(),
+                    ]),
                 Section::make('Cover letter')
                     ->description('Drafted with the CV. Finish the bracketed parts before sending.')
                     ->collapsible()
@@ -94,7 +97,8 @@ class PlacementResource extends Resource
                 TextColumn::make('role')->searchable()->wrap(),
                 TextColumn::make('status')->badge()->sortable(),
                 TextColumn::make('listing.score')->label('Fit')->badge()->color('gray')->toggleable(),
-                IconColumn::make('cv_path')->label('CV')->boolean()->state(fn (Placement $record) => filled($record->cv_path)),
+                IconColumn::make('cv')->label('CV')->boolean()->state(fn (Placement $record) => filled($record->cvPath()))
+                    ->tooltip(fn (Placement $record) => $record->hasOwnCv() ? $record->cv_file_name : null),
                 TextColumn::make('keyword_report.coverage')->label('Keywords')->suffix('%')
                     ->color(fn ($state) => $state === null ? 'gray' : ($state >= 70 ? 'success' : ($state >= 45 ? 'warning' : 'danger')))
                     ->toggleable(),
@@ -117,10 +121,10 @@ class PlacementResource extends Resource
                     Action::make('downloadCv')
                         ->label('Download CV')
                         ->icon(Heroicon::OutlinedDocumentArrowDown)
-                        ->visible(fn (Placement $record) => filled($record->cv_path) && Storage::disk('local')->exists($record->cv_path))
+                        ->visible(fn (Placement $record) => filled($record->cvPath()) && Storage::disk('local')->exists($record->cvPath()))
                         ->action(fn (Placement $record) => Storage::disk('local')->download(
-                            $record->cv_path,
-                            Str::slug(config('placement.cv.name').' CV '.$record->company).'.pdf',
+                            $record->cvPath(),
+                            $record->cvDownloadName(),
                         )),
                     Action::make('downloadLetter')
                         ->label('Download cover letter')
@@ -143,10 +147,17 @@ class PlacementResource extends Resource
                         ->modalSubmitAction(false)
                         ->modalCancelActionLabel('Close'),
                     Action::make('generateCv')
-                        ->label(fn (Placement $record) => $record->cv_path ? 'Rebuild CV' : 'Build CV')
+                        ->label(fn (Placement $record) => match (true) {
+                            $record->hasOwnCv() => 'Update keyword report',
+                            filled($record->cv_path) => 'Rebuild CV',
+                            default => 'Build CV',
+                        })
                         ->icon(Heroicon::OutlinedSparkles)
                         ->requiresConfirmation(fn (Placement $record) => filled($record->cover_letter))
-                        ->modalDescription('Rebuilds the CV and keyword report from the current CV profile and advert. The cover letter is kept unless you tick the box.')
+                        ->modalDescription(fn (Placement $record) => ($record->hasOwnCv()
+                            ? 'Compares the CV you uploaded for this job with the advert again.'
+                            : 'Rebuilds the CV and keyword report from the current CV profile and advert.')
+                            .' The cover letter is kept unless you tick the box.')
                         ->schema(fn (Placement $record) => filled($record->cover_letter) ? [
                             \Filament\Forms\Components\Checkbox::make('rewrite')->label('Also redraft the cover letter'),
                         ] : [])
@@ -155,7 +166,7 @@ class PlacementResource extends Resource
 
                             Notification::make()
                                 ->title($record->cv_path ? 'CV built' : 'Keyword report built')
-                                ->body($record->cv_path ? null : 'Add your CV under CV profile to get a PDF.')
+                                ->body($record->cvPath() ? null : 'Upload a CV for this job, or add your CV under CV profile to get a PDF.')
                                 ->success()
                                 ->send();
                         }),
@@ -165,7 +176,7 @@ class PlacementResource extends Resource
                         ->url(fn (Placement $record) => $record->url)
                         ->openUrlInNewTab()
                         ->visible(fn (Placement $record) => filled($record->url)),
-                    EditAction::make(),
+                    EditAction::make()->after(fn (Placement $record) => static::cvSaved($record)),
                     DeleteAction::make(),
                 ]),
             ])
@@ -174,6 +185,14 @@ class PlacementResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /** After a save: a new, changed or removed upload (or a new advert for it) updates the report. */
+    public static function cvSaved(Placement $placement): void
+    {
+        if ($placement->wasChanged('cv_file') || $placement->hasOwnCv() && ($placement->wasRecentlyCreated || $placement->wasChanged('description'))) {
+            app(CvBuilder::class)->generate($placement);
+        }
     }
 
     public static function getPages(): array

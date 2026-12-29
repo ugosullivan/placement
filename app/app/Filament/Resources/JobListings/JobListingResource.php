@@ -5,31 +5,37 @@ namespace App\Filament\Resources\JobListings;
 use App\Enums\BuFlag;
 use App\Enums\ListingStatus;
 use App\Filament\Resources\JobListings\Pages\ManageJobListings;
+use App\Filament\Resources\OwnCvUpload;
 use App\Filament\Resources\Placements\PlacementResource;
 use App\Models\JobListing;
 use App\Services\Cv\CvBuilder;
+use App\Services\Jobs\ListingGrader;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use Filament\Forms\Components\TextInput;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Throwable;
 use UnitEnum;
 
 /**
- * Roles found by the nightly fetch. Nothing to type here: the list fills
- * itself, the best roles shortlist themselves, and the rest are one click.
+ * Roles you found yourself. Paste the advert and the role is graded against
+ * the BU rules and your CV; shortlist the ones worth applying for.
  */
 class JobListingResource extends Resource
 {
@@ -37,7 +43,7 @@ class JobListingResource extends Resource
 
     protected static ?string $modelLabel = 'role';
 
-    protected static ?string $navigationLabel = 'Roles found';
+    protected static ?string $navigationLabel = 'Roles';
 
     protected static ?string $slug = 'roles';
 
@@ -54,6 +60,27 @@ class JobListingResource extends Resource
         return $count > 0 ? (string) $count : null;
     }
 
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(2)
+            ->components([
+                TextInput::make('title')->required()->maxLength(255),
+                TextInput::make('company')->maxLength(255),
+                TextInput::make('url')->label('Link to the advert')->url()->maxLength(2048)->columnSpanFull(),
+                TextInput::make('location')->maxLength(255),
+                DatePicker::make('closing_on')->label('Closes'),
+                Textarea::make('description')
+                    ->label('Job advert')
+                    ->helperText('Paste the whole advert. It is saved with the role and graded against the BU rules and your CV.')
+                    ->required()
+                    ->maxLength(60000)
+                    ->rows(14)
+                    ->columnSpanFull(),
+                OwnCvUpload::make(),
+            ]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -67,6 +94,8 @@ class JobListingResource extends Resource
                         $state >= 40 => 'warning',
                         default => 'danger',
                     }),
+                TextColumn::make('cv_match')->label('CV match')->suffix('%')->sortable()->placeholder('—')
+                    ->color(fn (?int $state) => $state === null ? 'gray' : ($state >= 70 ? 'success' : ($state >= 45 ? 'warning' : 'danger'))),
                 TextColumn::make('bu_flag')->label('BU')->badge()->sortable(),
                 TextColumn::make('title')
                     ->searchable()
@@ -75,13 +104,11 @@ class JobListingResource extends Resource
                     ->description(fn (JobListing $record): ?string => collect($record->reasons ?? [])
                         ->where('points', '<', 0)->pluck('text')->first()),
                 TextColumn::make('company')->searchable()->sortable(),
-                IconColumn::make('is_sponsor')->label('Sponsor')->boolean()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location')->searchable()->toggleable(),
                 TextColumn::make('closing_on')->label('Closes')->date('j M')->sortable()
                     ->color(fn (JobListing $record) => $record->closing_on?->lte(today()->addDays(7)) ? 'danger' : null),
                 TextColumn::make('status')->badge()->toggleable(),
-                TextColumn::make('source')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('first_seen_at')->label('Found')->since()->sortable(),
+                TextColumn::make('first_seen_at')->label('Added')->since()->sortable(),
             ])
             ->defaultSort('score', 'desc')
             ->filters([
@@ -99,8 +126,6 @@ class JobListingResource extends Resource
                 SelectFilter::make('location')
                     ->options(fn () => collect(config('placement.preferred_locations'))->mapWithKeys(fn ($l) => [$l => ucfirst($l)])->all())
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $place) => $q->where('location', 'like', "%{$place}%"))),
-                TernaryFilter::make('is_sponsor')->label('Licensed sponsor'),
-                SelectFilter::make('source')->options(['reed' => 'Reed', 'adzuna' => 'Adzuna', 'ats' => 'Company boards']),
             ])
             ->recordAction('details')
             ->recordActions([
@@ -134,6 +159,11 @@ class JobListingResource extends Resource
                     ->color('gray')
                     ->visible(fn (JobListing $record) => in_array($record->status, ListingStatus::open(), true))
                     ->action(fn (JobListing $record) => $record->update(['status' => ListingStatus::Dismissed])),
+                // Once shortlisted, the advert and CV are edited in Placements.
+                EditAction::make()
+                    ->visible(fn (JobListing $record) => $record->status !== ListingStatus::Shortlisted)
+                    ->after(fn (JobListing $record) => app(ListingGrader::class)->grade($record)),
+                DeleteAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -145,13 +175,14 @@ class JobListingResource extends Resource
                         ->icon(Heroicon::OutlinedXMark)
                         ->action(fn (Collection $records) => JobListing::whereKey($records->modelKeys())->update(['status' => ListingStatus::Dismissed->value]))
                         ->deselectRecordsAfterCompletion(),
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->emptyStateHeading('No roles yet')
-            ->emptyStateDescription('Roles arrive every morning once REED_API_KEY or the ADZUNA_* keys are set. Run "php artisan listings:fetch" to fetch now.');
+            ->emptyStateDescription('Found a role you like? Click "Add role" and paste the advert to see how well it fits.');
     }
 
-    /** Move a role into Placements and build its tailored CV. */
+    /** Move a role into Placements with its own CV, or a tailored one if none was uploaded. */
     public static function shortlist(JobListing $listing, bool $notify = true): void
     {
         $placement = $listing->shortlist();
@@ -165,7 +196,11 @@ class JobListingResource extends Resource
         if ($notify) {
             Notification::make()
                 ->title('Moved to Placements')
-                ->body($placement->cv_path ? 'Tailored CV and cover letter are ready.' : 'Add your CV under CV profile to get a tailored CV.')
+                ->body(match (true) {
+                    $placement->hasOwnCv() => 'Your CV came with it, and a cover letter is drafted.',
+                    filled($placement->cv_path) => 'Tailored CV and cover letter are ready.',
+                    default => 'Upload a CV for this job there, or add your CV under CV profile to get a tailored one.',
+                })
                 ->success()
                 ->actions([Action::make('view')->url(PlacementResource::getUrl())])
                 ->send();

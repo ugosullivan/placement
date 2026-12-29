@@ -29,10 +29,10 @@ class HubAlertsTest extends TestCase
 
         $response = $this->withToken('secret-token')->getJson('/api/hub/summary')->assertOk();
 
-        $response->assertJsonPath('data.stats.3.label', 'New roles')->assertJsonPath('data.stats.3.value', 1);
+        $response->assertJsonPath('data.stats.3.label', 'Roles to review')->assertJsonPath('data.stats.3.value', 2)->assertJsonPath('data.stats.3.description', '1 with score 60+');
 
         $alerts = collect($response->json('data.alerts'))->keyBy('key');
-        $this->assertSame('1 new placement role', $alerts['digest:'.today()->toDateString()]['title']);
+        $this->assertFalse($alerts->keys()->contains(fn ($key) => preg_match('/^(digest|shortlisted):/', $key)), 'no pushes for roles added by hand');
         $this->assertTrue($alerts->keys()->contains(fn ($key) => str_starts_with($key, 'deadline:')));
         $this->assertTrue($alerts->keys()->contains(fn ($key) => str_starts_with($key, 'follow-up:')));
 

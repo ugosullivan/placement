@@ -17,8 +17,9 @@ if "%CMD%"=="up" goto up
 if "%CMD%"=="down" goto down
 if "%CMD%"=="shell" goto shell
 if "%CMD%"=="artisan" goto artisan
+if "%CMD%"=="test" goto test
 if "%CMD%"=="logs" goto logs
-echo Usage: scripts\env {init^|up^|down^|shell^|artisan ^<args^>^|logs}
+echo Usage: scripts\env {init^|up^|down^|shell^|artisan ^<args^>^|test^|logs}
 exit /b 1
 
 :init
@@ -43,6 +44,11 @@ goto end
 
 :artisan
 docker compose exec app php artisan%ARGS%
+goto end
+
+:test
+docker compose --profile test up -d --wait db-test || exit /b 1
+docker compose exec app php vendor/bin/phpunit%ARGS%
 goto end
 
 :logs

@@ -17,9 +17,13 @@ case "$cmd" in
   down)    docker compose down ;;
   shell)   docker compose exec app bash ;;
   artisan) docker compose exec app php artisan "$@" ;;
+  test)
+    docker compose --profile test up -d --wait db-test
+    docker compose exec app php vendor/bin/phpunit "$@"
+    ;;
   logs)    docker compose logs -f "$@" ;;
   *)
-    echo "Usage: scripts/env.sh {init|up|down|shell|artisan <args>|logs}"
+    echo "Usage: scripts/env.sh {init|up|down|shell|artisan <args>|test|logs}"
     exit 1
     ;;
 esac

@@ -43,7 +43,7 @@ class ListingScorer
     private bool $notFinance = false;
 
     /**
-     * @param  array{title: string, description?: ?string, hours_type?: ?string, contract_type?: ?string, location?: ?string, is_sponsor?: bool}  $listing
+     * @param  array{title: string, description?: ?string, hours_type?: ?string, contract_type?: ?string, location?: ?string}  $listing
      */
     public function score(array $listing): ScoreResult
     {
@@ -63,14 +63,10 @@ class ListingScorer
         $visaText = $this->visa($text);
         $this->location(mb_strtolower((string) ($listing['location'] ?? '')));
 
-        if ($listing['is_sponsor'] ?? false) {
-            $this->add(3, 'Company is a licensed visa sponsor');
-        }
-
         $score = max(0, min(100, self::BASE + array_sum(array_column($this->reasons, 'points'))));
 
         // A clearly non-finance job (warehouse, sales, engineer) must never reach
-        // the good-fit or auto-shortlist scores, however placement-like it is.
+        // the good-fit score, however placement-like it is.
         if (! $relevant && $this->notFinance) {
             $score = min($score, 45);
         }
@@ -81,7 +77,7 @@ class ListingScorer
             default => BuFlag::Check,
         };
 
-        return new ScoreResult($score, $flag, $this->reasons, $startText, $durationText, $visaText);
+        return new ScoreResult($score, $flag, $this->reasons, $startText, $durationText, $visaText, ! $relevant && $this->notFinance);
     }
 
     /** True only when the title itself is a finance role. */

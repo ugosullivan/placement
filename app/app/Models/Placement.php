@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ListingStatus;
 use App\Enums\PlacementStatus;
+use App\Models\Concerns\HasOwnCv;
 use App\Services\Compliance\ComplianceScheduler;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,13 +12,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'job_listing_id', 'company', 'role', 'url', 'status', 'applied_on', 'deadline_on', 'follow_up_on', 'location', 'notes',
     'description', 'cover_letter', 'start_on', 'end_on', 'weekly_hours',
+    'cv_file', 'cv_file_name',
 ])]
 class Placement extends Model
 {
+    use HasOwnCv;
+
     /** Days after applying before a follow-up is due. */
     public const FOLLOW_UP_DAYS = 10;
 
@@ -91,6 +96,19 @@ class Placement extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(JobListing::class, 'job_listing_id');
+    }
+
+    /** The CV to send: the one uploaded for this job, else the generated PDF. */
+    public function cvPath(): ?string
+    {
+        return $this->cv_file ?: $this->cv_path;
+    }
+
+    public function cvDownloadName(): string
+    {
+        return $this->hasOwnCv() && $this->cv_file_name
+            ? $this->cv_file_name
+            : Str::slug(config('placement.cv.name').' CV '.$this->company).'.'.pathinfo((string) $this->cvPath(), PATHINFO_EXTENSION);
     }
 
     public function hourLogs(): HasMany

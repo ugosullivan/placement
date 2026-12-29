@@ -67,12 +67,22 @@ class CvBuilder
         ];
     }
 
-    /** Generate and store the CV PDF, keyword report and (if empty) the cover letter. */
+    /**
+     * Store the keyword report, the cover letter (if empty) and the CV PDF.
+     * A CV uploaded for this job is used as it is, so no PDF is made.
+     */
     public function generate(Placement $placement, bool $rewriteCoverLetter = false): Placement
     {
         $tailored = $this->tailor($placement);
 
+        if ($placement->hasOwnCv()) {
+            $own = Keywords::clean($placement->cv_text);
+            $tailored['matched'] = array_values(array_filter($tailored['keywords'], fn ($keyword) => Keywords::has($own, $keyword)));
+            $tailored['missing'] = array_values(array_diff($tailored['keywords'], $tailored['matched']));
+        }
+
         $placement->keyword_report = [
+            'own_cv' => $placement->hasOwnCv(),
             'keywords' => $tailored['keywords'],
             'matched' => $tailored['matched'],
             'missing' => $tailored['missing'],
@@ -83,7 +93,13 @@ class CvBuilder
             $placement->cover_letter = $this->coverLetter($placement, $tailored);
         }
 
-        if (ProfileItem::query()->exists()) {
+        if ($placement->hasOwnCv()) {
+            if ($placement->cv_path) {
+                Storage::disk('local')->delete($placement->cv_path);
+            }
+            $placement->cv_path = null;
+            $placement->cv_generated_at = null;
+        } elseif (ProfileItem::query()->exists()) {
             $path = 'cvs/'.$placement->id.'-'.Str::slug($placement->company.' '.$placement->role, '-').'.pdf';
 
             if ($placement->cv_path && $placement->cv_path !== $path) {

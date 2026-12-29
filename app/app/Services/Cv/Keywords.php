@@ -67,15 +67,10 @@ class Keywords
         'member', 'employer', 'employees', 'environment', 'career', 'training', 'learn', 'learning', 'value', 'values',
     ];
 
-    /** @return list<string> Advert keywords, most important first (at most $limit). */
-    public static function extract(?string $text, int $limit = 25): array
+    /** @return list<string> The known skills and tools the text names. */
+    public static function skills(?string $text): array
     {
         $text = self::clean($text);
-
-        if ($text === '') {
-            return [];
-        }
-
         $found = array_values(array_filter(self::TERMS, fn (string $term) => self::has($text, $term)));
         $found = array_values(array_unique(array_map(fn ($t) => match ($t) {
             'auditing' => 'audit',
@@ -85,6 +80,15 @@ class Keywords
             'reconciliations' => 'reconciliation',
             default => str_replace(['-', 'modeling'], [' ', 'modelling'], $t),
         }, $found)));
+
+        return $found;
+    }
+
+    /** @return list<string> Advert keywords, most important first (at most $limit). */
+    public static function extract(?string $text, int $limit = 25): array
+    {
+        $found = self::skills($text);
+        $text = self::clean($text);
 
         // Words the advert repeats that are not in the dictionary.
         $counts = array_count_values(array_filter(

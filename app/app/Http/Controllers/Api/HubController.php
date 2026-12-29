@@ -122,6 +122,7 @@ class HubController extends Controller
                 'url' => $listing->url,
                 'source' => $listing->source,
                 'score' => $listing->score,
+                'cv_match' => $listing->cv_match,
                 'bu_flag' => $listing->bu_flag->value,
                 'bu_flag_label' => $listing->bu_flag->getLabel(),
                 'status' => $listing->status->value,

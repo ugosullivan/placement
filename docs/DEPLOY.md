@@ -6,7 +6,7 @@
 - `services/php/Dockerfile` builds the `prod` target. It copies `app/` into the image, runs `composer install --no-dev` and publishes Filament's assets. No bind mounts are used.
 - Three containers run (the app one also creates or updates the admin user on start):
   - `app`: nginx + php-fpm on port 8080. On start it runs migrations and caches config, routes and views (`AUTORUN_ENABLED`).
-  - `scheduler`: `php artisan schedule:work`. Runs the nightly role fetch, the compliance refresh, and the weekly sponsor and Companies House imports (see README).
+  - `scheduler`: `php artisan schedule:work`. Runs the daily BU compliance refresh (see README).
   - `db`: MySQL 8.4, stored in the `mysqldb` volume. On every start, `services/mysql/ensure-user.sh` creates or updates the app user and database from `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`.
 - Uploaded files and logs are stored in the `storage` volume.
 - `.env` is never committed. In Dokploy, the **Environment** tab becomes that file.
@@ -30,10 +30,6 @@
    ADMIN_EMAIL=<you>
    ADMIN_PASSWORD=<strong random>
    HUB_API_TOKEN=<openssl rand -hex 32>   # the hub uses the same value (Settings → Sites)
-   REED_API_KEY=...                       # optional; each role source with no key is skipped
-   ADZUNA_APP_ID=...
-   ADZUNA_APP_KEY=...
-   COMPANIES_HOUSE_API_KEY=...
    CV_NAME=... CV_EMAIL=... CV_PHONE=...  # printed on every CV and cover letter
    ```
 4. In the **Domains** tab, add your domain with service `app`, port `8080` and HTTPS on. Point the domain's DNS A record at the server.
@@ -50,8 +46,7 @@ Push to `main`, then click **Deploy**. You can turn on **Autodeploy** so every p
 
 ## Gotchas
 
-- Tailored CVs are PDFs in the `storage` volume (`storage/app/private/cvs`). Keep that volume with the database.
-- To fetch roles straight after the first deploy, use **Roles found → Fetch now**, or run `cd /var/www/html && php artisan listings:fetch` on the `app` container.
+- Tailored CVs (`storage/app/private/cvs`) and the CVs you upload per job (`storage/app/private/own-cvs`) are in the `storage` volume. Keep that volume with the database.
 
 - Fill in the **Environment** tab before the first deploy. If `DB_DATABASE`, `DB_USERNAME` or `DB_PASSWORD` is empty, the deploy stops with a "Set DB_... in the environment" error and nothing gets half-created.
 - You can change `DB_PASSWORD` later. The next deploy updates the MySQL user to match, so "Access denied for user" after a deploy is no longer expected. If it does happen, check the `db` container logs for `ensure-user:` lines.
